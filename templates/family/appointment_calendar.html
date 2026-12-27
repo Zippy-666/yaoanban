@@ -1,0 +1,59 @@
+<div class="appointment-calendar" data-today="{{ calendar_today|date:'Y-m-d' }}">
+  <div class="row split calendar-header">
+    <button class="btn-light" type="button" data-prev aria-label="上个月">‹</button>
+    <strong data-month aria-live="polite"></strong>
+    <button class="btn-light" type="button" data-next aria-label="下个月">›</button>
+  </div>
+  <div class="calendar-grid" aria-hidden="true">
+    <span>一</span><span>二</span><span>三</span><span>四</span><span>五</span><span>六</span><span>日</span>
+  </div>
+  <div class="calendar-grid" data-days role="list" aria-label="当月日期"></div>
+  <p class="calendar-key"><span aria-hidden="true"></span> 有复诊安排</p>
+  <template data-appointments>
+    {% for appt in appointments %}<span data-date="{{ appt.date|date:'Y-m-d' }}"></span>{% endfor %}
+  </template>
+</div>
+<script>
+(function () {
+  const calendar = document.currentScript.previousElementSibling;
+  const today = calendar.dataset.today;
+  const [year, month] = today.split('-').map(Number);
+  let visibleMonth = new Date(year, month - 1, 1);
+  const markedDays = new Set(
+    Array.from(calendar.querySelector('[data-appointments]').content.querySelectorAll('[data-date]'),
+      entry => entry.dataset.date)
+  );
+  const days = calendar.querySelector('[data-days]');
+  function drawMonth() {
+    const year = visibleMonth.getFullYear();
+    const month = visibleMonth.getMonth();
+    calendar.querySelector('[data-month]').textContent = year + ' 年 ' + (month + 1) + ' 月';
+    days.replaceChildren();
+    const offset = (visibleMonth.getDay() + 6) % 7;
+    const length = new Date(year, month + 1, 0).getDate();
+    for (let day = 1; day <= length; day++) {
+      const key = [year, String(month + 1).padStart(2, '0'), String(day).padStart(2, '0')].join('-');
+      const cell = document.createElement('span');
+      cell.className = 'calendar-day';
+      cell.textContent = day;
+      cell.dataset.date = key;
+      cell.setAttribute('role', 'listitem');
+      if (day === 1) cell.style.gridColumnStart = offset + 1;
+      if (key === today) cell.setAttribute('aria-current', 'date');
+      if (markedDays.has(key)) {
+        cell.classList.add('has-appointment');
+        cell.setAttribute('aria-label', key + ' 有复诊安排');
+        cell.title = '有复诊安排';
+      }
+      days.append(cell);
+    }
+  }
+  function moveMonth(offset) {
+    visibleMonth = new Date(visibleMonth.getFullYear(), visibleMonth.getMonth() + offset, 1);
+    drawMonth();
+  }
+  calendar.querySelector('[data-prev]').addEventListener('click', () => moveMonth(-1));
+  calendar.querySelector('[data-next]').addEventListener('click', () => moveMonth(1));
+  drawMonth();
+})();
+</script>

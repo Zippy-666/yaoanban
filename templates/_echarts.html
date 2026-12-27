@@ -1,0 +1,82 @@
+{# ECharts（课上讲过的前端图表库）CDN 引入，只在有图表的页面 include 本文件。 #}
+<script src="https://cdn.jsdelivr.net/npm/echarts@5.5.0/dist/echarts.min.js"></script>
+<script>
+  // 统一画图函数：数据是后端用 json_script 注入的 JSON，
+  // 结构为 {unit, y_min, y_max, bands:[{label,lo,hi}],
+  //         series:[{name,color,label_position,points:[[时间戳,数值],...]}]}
+  // fontSize 家属端传 13、老人端传 15（老人看大字）。
+  window.renderYaoChart = function (elId, dataId, fontSize) {
+    var el = document.getElementById(elId);
+    var dataEl = document.getElementById(dataId);
+    if (!el || !dataEl || typeof echarts === 'undefined') return;
+    var data = JSON.parse(dataEl.textContent);
+
+    // 数值标注去掉多余小数：6.80 显示 6.8，123.0 显示 123。
+    function fmt(v) { return String(Math.round(v * 100) / 100); }
+    // 悬浮提示的日期时间：12-26 08:00
+    function fmtTime(ts) {
+      var d = new Date(ts);
+      function pad(n) { return (n < 10 ? '0' : '') + n; }
+      return pad(d.getMonth() + 1) + '-' + pad(d.getDate()) + ' ' +
+             pad(d.getHours()) + ':' + pad(d.getMinutes());
+    }
+
+    var chart = echarts.init(el);
+    chart.setOption({
+      // 悬浮到点上显示日期时间 + 指标名 + 数值
+      tooltip: {
+        trigger: 'item',
+        textStyle: { fontSize: fontSize },
+        formatter: function (p) {
+          return fmtTime(p.value[0]) + ' ' + p.seriesName + ' ' +
+                 fmt(p.value[1]) + ' ' + data.unit;
+        }
+      },
+      legend: data.series.length > 1
+        ? { top: 0, textStyle: { fontSize: fontSize } } : undefined,
+      grid: { left: 8, right: 16, top: data.series.length > 1 ? 34 : 24,
+              bottom: 4, containLabel: true },
+      // 横轴是时间轴：同一天的空腹/餐后落在同一处附近
+      xAxis: {
+        type: 'time',
+        axisLabel: { fontSize: fontSize, formatter: '{MM}-{dd}' }
+      },
+      // 纵轴上下限由后端算好（多条线共用、包含正常带）
+      yAxis: {
+        type: 'value', min: data.y_min, max: data.y_max,
+        axisLabel: { fontSize: fontSize },
+        splitLine: { lineStyle: { color: '#dbe8e2' } }
+      },
+      series: data.series.map(function (s, i) {
+        return {
+          name: s.name,
+          type: 'line',
+          data: s.points,
+          symbol: 'circle',
+          symbolSize: fontSize > 13 ? 10 : 8,
+          itemStyle: { color: s.color },
+          lineStyle: { width: 2.5, color: s.color },
+          // 每个点标数值，太密时自动隐藏重叠的
+          label: {
+            show: true, position: s.label_position, fontSize: fontSize,
+            fontWeight: 'bold', color: s.color,
+            formatter: function (p) { return fmt(p.value[1]); }
+          },
+          labelLayout: { hideOverlap: true },
+          // 正常范围浅绿带只挂在第一条线上画一次
+          markArea: i === 0 && data.bands.length ? {
+            silent: true,
+            itemStyle: { color: 'rgba(191,227,200,0.55)' },
+            label: { show: true, position: 'insideTopRight',
+                     fontSize: fontSize - 1, color: '#2e6b3e' },
+            data: data.bands.map(function (b) {
+              return [{ name: b.label, yAxis: b.lo }, { yAxis: b.hi }];
+            })
+          } : undefined
+        };
+      })
+    });
+    // 窗口变大小时图表跟着缩放
+    window.addEventListener('resize', function () { chart.resize(); });
+  };
+</script>

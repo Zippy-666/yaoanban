@@ -1,0 +1,84 @@
+{% extends "family/elder_detail.html" %}
+{% load medication_display %}
+{% block title %}{{ elder.relation }}数据图表 · 药安伴{% endblock %}
+{% block profile_trends %}
+<section class="trend-page" id="trends">
+<h2>{{ elder.relation }} · 健康指标趋势</h2>
+<a class="back-link" href="{% url 'elder_detail' elder.id %}">← 返回档案</a>
+<nav class="range-switch" aria-label="时间范围">
+  {% for key, label in range_options %}<a href="?range={{ key }}"{% if key == range_key %} aria-current="page"{% endif %}>{{ label }}</a>{% endfor %}
+</nav>
+<div class="stack">
+<div class="card">
+  <div class="row split">
+    <h3>血压（mmHg）</h3>
+    {% include 'family/chart_add.html' with metric_type='bp' metric_label='血压' %}
+  </div>
+  <p class="row legend"><span class="bp-high">收缩压</span><span class="bp-low">舒张压</span></p>
+  {% if bp %}
+  <div class="echart" id="chart-bp" role="img" aria-label="血压趋势图"></div>
+  {{ bp.data|json_script:"chart-bp-data" }}
+  <p style="font-size:1.05em">{{ bp.note }}</p>
+  <div class="scroll-table chart-table" tabindex="0" role="region" aria-label="血压记录">
+    <table>
+      <thead><tr><th scope="col">时间</th><th scope="col">收缩压</th><th scope="col">舒张压</th><th scope="col">心率</th></tr></thead>
+      <tbody>
+        {% for r in bp.records %}
+        <tr><td>{{ r.measured_at|date:"m-d H:i" }}</td><td>{{ r.systolic }}</td>
+            <td>{{ r.diastolic }}</td><td>{{ r.pulse|default_if_none:"—" }}</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}<p>这个时间范围暂无血压记录，换个范围看看或点＋录入。</p>{% endif %}
+</div>
+<div class="card">
+  <div class="row split">
+    <h3>血糖（mmol/L）</h3>
+    {% include 'family/chart_add.html' with metric_type='glucose' metric_label='血糖' %}
+  </div>
+  <p class="row legend"><span class="sugar-fast">空腹</span><span class="sugar-post">餐后</span>{% if glucose.has_other %}<span class="sugar-other">不区分</span>{% endif %}</p>
+  {% if glucose %}
+  <div class="echart" id="chart-glucose" role="img" aria-label="血糖趋势图"></div>
+  {{ glucose.data|json_script:"chart-glucose-data" }}
+  <p style="font-size:1.05em">{{ glucose.note }}</p>
+  <div class="scroll-table chart-table" tabindex="0" role="region" aria-label="血糖记录">
+    <table>
+      <thead><tr><th scope="col">时间</th><th scope="col">类型</th><th scope="col">血糖</th></tr></thead>
+      <tbody>
+        {% for r in glucose.records %}
+        <tr><td>{{ r.measured_at|date:"m-d H:i" }}</td><td>{{ r.get_context_display }}</td><td>{{ r.glucose_value|trim_decimal }}</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}<p>这个时间范围暂无血糖记录，换个范围看看或点＋录入。</p>{% endif %}
+</div>
+{% for item in singles %}
+<div class="card">
+  <div class="row split">
+    <h3>{{ item.title }}（{{ item.unit }}）</h3>
+    {% include 'family/chart_add.html' with metric_type=item.type metric_label=item.title %}
+  </div>
+  {% if item.chart %}
+  <div class="echart" id="chart-{{ item.type }}" role="img" aria-label="{{ item.title }}趋势图"></div>
+  {% with data_id="chart-"|add:item.type|add:"-data" %}{{ item.chart.data|json_script:data_id }}{% endwith %}
+  <p style="font-size:1.05em">{{ item.chart.note }}</p>
+  {% if item.chart.delta7 is not None %}<p style="font-size:1.05em">与 7 天前相比：{% if item.chart.delta7 > 0 %}涨了 {{ item.chart.delta7|floatformat:1 }} 公斤{% elif item.chart.delta7 < 0 %}降了 {{ item.chart.delta7|floatformat:1|cut:"-" }} 公斤{% else %}没有变化{% endif %}。</p>{% endif %}
+  <table><tr><th>时间</th><th>{{ item.title }}（{{ item.unit }}）</th></tr>
+  {% for r in item.chart.records %}
+    <tr><td>{{ r.measured_at|date:"m-d H:i" }}</td><td>{{ r.value|trim_decimal }}</td></tr>
+  {% endfor %}</table>
+  {% else %}<p>{{ item.empty }}</p>{% endif %}
+</div>
+{% endfor %}
+</div>
+</section>
+{% include "_echarts.html" %}
+<script>
+  // 家属端五张图：血压、血糖、血氧、心率、体重（无数据时容器不存在，函数自动跳过）
+  ['bp', 'glucose', 'spo2', 'heart_rate', 'weight'].forEach(function (name) {
+    renderYaoChart('chart-' + name, 'chart-' + name + '-data', 13);
+  });
+</script>
+{% endblock %}

@@ -1,0 +1,115 @@
+{% extends "base.html" %}
+{% load medication_display %}
+{% block title %}今日用药 · 药安伴{% endblock %}
+{% block head %}
+<meta http-equiv="refresh" content="60">
+{% endblock %}
+{% block content %}
+<nav class="elder-tabs" aria-label="老人端">
+  <a href="{% url 'elder_today' %}" aria-current="page">今日用药</a>
+  <a href="{% url 'elder_trends' %}">我的变化</a>
+</nav>
+<section class="hero">
+  <div><h1>今日用药</h1>{% if elder %}<p>{{ elder.name }}</p>{% endif %}</div>
+</section>
+{% if not elder %}
+  <p class="card">你已加入家庭，还差家属把你的账号绑定到档案上，请让家属在档案页点绑定。绑定后就能看到你的药和测量记录。</p>
+{% else %}
+<button type="button" id="voice-toggle" class="voice-toggle" aria-pressed="false">开启语音提醒</button>
+{% endif %}
+<div class="stack">
+  {% for dose in doses %}
+    <article class="card dose" data-dose-id="{{ dose.id }}" data-dose-code="{{ dose.code }}" data-scheduled-ms="{% widthratio dose.scheduled_at|date:'U' 1 1000 %}"
+             data-voice-text="{% if dose.medication.flexible_time %}提醒您，今天的{{ dose.medication.name }}还没吃，请服药后点我已服药{% else %}提醒您，{{ dose.scheduled_at|date:"G点i分" }}的{{ dose.medication.name }}已经过了5分钟还没吃，请现在服药，服药后点我已服药{% endif %}">
+      <div class="dose-head">
+        {% if dose.medication.flexible_time %}<time class="dose-time">今天</time>{% else %}<time class="dose-time">{{ dose.scheduled_at|date:"H:i" }}</time>{% endif %}
+        <div><h2 class="dose-name">{{ dose.medication.name }}</h2><p>{{ dose.medication.dose_quantity|trim_decimal }} 片 · {{ dose.medication.get_timing_note_display }}{% if dose.medication.flexible_time %} · 今天服用即可，时间不限{% endif %}</p></div>
+        <span class="status {{ dose.code }}">{{ dose.label }}</span>
+      </div>
+      {% if dose.status != 'taken' %}
+        <form method="post" action="{% url 'elder_checkin' dose.id %}">
+          {% csrf_token %}<button type="submit">我已服药</button>
+        </form>
+        <button type="button" class="voice-listen">听一听</button>
+      {% endif %}
+    </article>
+  {% empty %}
+    {% if elder %}<p class="card empty">今天没有应服药物。</p>{% endif %}
+  {% endfor %}
+</div>
+<style>
+  .voice-toggle, .voice-listen { width: 100%; min-height: 56px; font-size: 1.1em; font-weight: 800;
+    border-radius: 15px; border: 2px solid #0f766e; background: #fff; color: #0c5e56; cursor: pointer; }
+  .voice-toggle { margin-bottom: 16px; }
+  .voice-toggle[aria-pressed="true"] { background: #0f766e; color: #fff; }
+  .voice-listen { margin-top: 10px; }
+</style>
+<script>
+(function () {
+  var toggle = document.getElementById('voice-toggle');
+  if (!toggle) return;
+  var KEY_ON = 'yaoanban-voice-on', KEY_SAID = 'yaoanban-voice-said';
+  var FIVE_MIN = 5 * 60 * 1000;
+
+  function speak(text) {
+    if (!('speechSynthesis' in window)) return;
+    var utter = new SpeechSynthesisUtterance(text);
+    utter.lang = 'zh-CN';
+    utter.rate = 0.9;
+    window.speechSynthesis.speak(utter);
+  }
+  // 到了服药时间、超过5分钟还没打卡的剂量（按当前时间实时判断）
+  function pendingDoses() {
+    var now = Date.now();
+    return Array.prototype.filter.call(
+      document.querySelectorAll('.dose[data-dose-id]'),
+      function (el) {
+        var taken = el.dataset.doseCode === 'taken' || el.dataset.doseCode === 'late';
+        return !taken && now >= Number(el.dataset.scheduledMs) + FIVE_MIN;
+      });
+  }
+  function remind(force) {
+    var doses = pendingDoses();
+    if (!doses.length) {
+      if (force) speak('今天的药都吃完了，不用担心。');
+      return;
+    }
+    var said = {};
+    try { said = JSON.parse(localStorage.getItem(KEY_SAID) || '{}'); } catch (e) { said = {}; }
+    var now = Date.now(), changed = false;
+    doses.forEach(function (el) {
+      var id = el.dataset.doseId;
+      if (!force && said[id] && now - said[id] < FIVE_MIN) return; // 还没吃就每5分钟再提醒一次
+      speak(el.dataset.voiceText);
+      said[id] = now; changed = true;
+    });
+    if (changed) {
+      try { localStorage.setItem(KEY_SAID, JSON.stringify(said)); } catch (e) {}
+    }
+  }
+  function render(on) {
+    toggle.setAttribute('aria-pressed', on ? 'true' : 'false');
+    toggle.textContent = on ? '语音提醒已开启（点此关闭）' : '开启语音提醒';
+  }
+  var on = false;
+  try { on = localStorage.getItem(KEY_ON) === '1'; } catch (e) {}
+  render(on);
+  toggle.addEventListener('click', function () {
+    on = !on;
+    try { localStorage.setItem(KEY_ON, on ? '1' : '0'); } catch (e) {}
+    render(on);
+    if (on) remind(true);  // 浏览器禁止自动播放，必须由这次点击触发朗读
+    else if ('speechSynthesis' in window) window.speechSynthesis.cancel();
+  });
+  document.querySelectorAll('.voice-listen').forEach(function (btn) {
+    btn.addEventListener('click', function () {
+      speak(btn.closest('.dose').dataset.voiceText);
+    });
+  });
+  // 每20秒按当前时间检查一次：过服药时间5分钟还没打卡就播报，
+  // 之后每5分钟重复提醒，直到打卡（页面60秒刷新后状态也保留）。
+  if (on) remind(false);
+  setInterval(function () { if (on) remind(false); }, 20 * 1000);
+})();
+</script>
+{% endblock %}

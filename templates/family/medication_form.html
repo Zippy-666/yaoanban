@@ -1,0 +1,27 @@
+{% extends "base.html" %}
+{% block title %}{{ title }} · 药安伴{% endblock %}
+{% block content %}
+<div class="card">
+  <a class="back-link" href="{% url 'elder_detail' elder.id %}?section=medications">← 返回药物与库存</a>
+  <h1>{{ elder.relation }} · {{ title }}</h1>
+  <p>像钙片这类保健品可以勾选“不固定时间”：不用填服药时间，只提醒当日要吃，晚上 8 点还没打卡才语音提醒。开始日期不填就是今天。</p>
+  <form method="post">{% csrf_token %}{{ form.as_p }}
+    <button type="submit">保存</button></form>
+</div>
+<script>
+// 勾选“不固定时间”就隐藏并禁用服药时间输入，避免老人家属填了又不用。
+(function () {
+  var flexible = document.getElementById('id_flexible_time');
+  var times = document.getElementById('id_times_text');
+  if (!flexible || !times) return;
+  var row = times.closest('p');
+  function sync() {
+    var on = flexible.checked;
+    if (row) row.style.display = on ? 'none' : '';
+    times.disabled = on;
+  }
+  flexible.addEventListener('change', sync);
+  sync();
+})();
+</script>
+{% endblock %}

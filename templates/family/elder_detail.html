@@ -1,0 +1,137 @@
+{% extends "base.html" %}
+{% load medication_display %}
+{% block title %}{{ elder.relation }} · 药安伴{% endblock %}
+{% block content %}
+<a class="back-link" href="{% url 'elder_list' %}">← 返回老人档案列表</a>
+<section class="hero">
+  <div><h1>{{ elder.relation }} · {{ elder.name }}</h1>
+    <p>{{ elder.diseases }} {{ elder.note }} · 账号 {% if elder.user %}{{ elder.user.username }}{% else %}<b>待绑定</b>{% endif %}</p>
+    {% if not elder.user_id %}
+      {% if unbound_accounts %}
+      <form method="post" action="{% url 'elder_bind' elder.id %}" style="display:inline-flex;gap:8px;flex-wrap:wrap">
+        {% csrf_token %}<input type="hidden" name="next" value="elder_detail">
+        <input type="hidden" name="section" value="{{ section }}">
+        <select name="user_id" aria-label="选择待绑定老人账号">
+          {% for account in unbound_accounts %}<option value="{{ account.id }}">{{ account.username }}</option>{% endfor %}
+        </select>
+        <button class="btn btn-small" type="submit">绑定账号</button>
+      </form>
+      {% else %}<p>请先让老人用邀请码注册，再回来绑定账号。</p>{% endif %}
+    {% endif %}
+    <p>依从率 · 近 7 天 {% if rate7 is not None %}{{ rate7 }}%{% else %}暂无数据{% endif %} · 近 30 天 {% if rate30 is not None %}{{ rate30 }}%{% else %}暂无数据{% endif %}</p>
+  </div>
+  <a class="btn btn-light" href="{% url 'elder_edit' elder.id %}?section={{ section }}">编辑档案</a>
+</section>
+<nav class="profile-tabs" aria-label="档案导航">
+  {% url 'elder_detail' elder.id as profile_url %}
+  <a class="btn btn-light" href="{{ profile_url }}?section=medications"{% if section == 'medications' %} aria-current="page"{% endif %}>药物与库存</a>
+  <a class="btn btn-light" href="{{ profile_url }}?section=appointments"{% if section == 'appointments' %} aria-current="page"{% endif %}>复诊安排</a>
+  <a class="btn btn-light" href="{{ profile_url }}?section=measurements"{% if section == 'measurements' %} aria-current="page"{% endif %}>测量计划</a>
+  <a class="btn btn-light" href="{% url 'vital_charts' elder.id %}"{% if section == 'trends' %} aria-current="page"{% endif %}>数据图表</a>
+  <a class="btn btn-light" href="{{ profile_url }}?section=records"{% if section == 'records' %} aria-current="page"{% endif %}>录入数据</a>
+</nav>
+{% if section == 'medications' %}
+  <section class="card wide" id="medications">
+    <div class="row split section-title"><h2>药物与库存</h2><a class="btn" href="{% url 'medication_create' elder.id %}">录入药物</a></div>
+    <div class="scroll-table stock-table" tabindex="0" role="region" aria-label="药物与库存表格">
+      <table>
+        <thead><tr><th>药名</th><th>周期与时间</th><th>每次</th><th>库存</th><th>操作</th></tr></thead>
+        <tbody>
+        {% for med in medications %}
+          <tr>
+            <td><b>{{ med.name }}</b><br>{{ med.specification }}{% if not med.is_active %} <span class="status">已停用</span>{% endif %}</td>
+            <td>{{ med.cycle_display }}<br>{% if med.flexible_time %}当日服用（时间不限）{% else %}{% for s in med.schedules.all %}{{ s.time|time:"H:i" }} {% endfor %}{% endif %}{{ med.get_timing_note_display }}</td>
+            <td>{{ med.dose_quantity|trim_decimal }} 片</td>
+            <td class="{% if med.is_low_stock %}stock-low{% endif %}">
+              <span class="stock-text status{% if med.is_low_stock %} tone-amber{% endif %}">
+                {% if med.is_low_stock %}<span class="stock-mark" aria-hidden="true">!</span><span>低库存</span>{% endif %}
+                还剩 {{ med.stock|trim_decimal }} 片
+              </span>
+              {% if med.low_stock_threshold %}
+                <div class="stock-bar" aria-hidden="true"><span style="width:{% widthratio med.stock med.low_stock_threshold 50 %}%"></span></div>
+                <small class="subtle">预警线 {{ med.low_stock_threshold|trim_decimal }} 片</small>
+              {% endif %}
+              {% if med.expiry_warning %}<small class="status tone-amber">有效期 {{ med.expiry_date }}</small>{% endif %}
+            </td>
+            <td><div class="actions">
+              <a class="btn btn-light btn-small" href="{% url 'medication_edit' elder.id med.id %}">编辑</a>
+              <form class="inline-form" method="post" action="{% url 'medication_restock' elder.id med.id %}">
+                {% csrf_token %}<input type="number" name="amount" step="any" placeholder="补货片数" aria-label="{{ med.name }}补货片数">
+                <button class="btn-light btn-small" type="submit">补货</button>
+              </form>
+              <form method="post" action="{% url 'medication_delete' elder.id med.id %}" onsubmit="return confirm('确定删除这项药物？')">
+                {% csrf_token %}<button class="btn-danger btn-small" type="submit">删除</button>
+              </form>
+            </div></td>
+          </tr>
+        {% empty %}
+          <tr><td colspan="5">还没有录入药物。</td></tr>
+        {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+{% elif section == 'appointments' %}
+  <section class="card" id="appointments">
+    <div class="row split section-title"><h2>复诊安排</h2><a class="btn" href="{% url 'appointment_create' elder.id %}">添加复诊</a></div>
+    {% include "family/appointment_calendar.html" %}
+    <ul class="items" aria-label="复诊详情">
+      {% for appt in appointments %}
+        <li class="row split">
+          <div><b>{{ appt.date|date:"Y-m-d" }} · {% if appt.time %}{{ appt.time|time:"H:i" }}{% else %}时间待定{% endif %}</b>
+            <small>{{ appt.hospital|default:"医院待定" }} {{ appt.department }}</small>
+            {% if appt.days_left == 0 %}<span class="status tone-amber">今天复诊</span>{% elif appt.days_left > 0 %}<span class="status{% if appt.is_soon %} tone-purple{% endif %}">还有 {{ appt.days_left }} 天</span>{% else %}<span class="status">已过期</span>{% endif %}
+            {% if appt.note %}<small>{{ appt.note }}</small>{% endif %}
+          </div>
+          <div class="actions">
+            <a class="btn btn-light btn-small" href="{% url 'appointment_edit' elder.id appt.id %}">编辑</a>
+            <form method="post" action="{% url 'appointment_delete' elder.id appt.id %}">
+              {% csrf_token %}<button class="btn-danger btn-small" type="submit">删除复诊</button>
+            </form>
+          </div>
+        </li>
+      {% empty %}<li class="empty">暂无复诊安排。</li>{% endfor %}
+    </ul>
+  </section>
+
+{% elif section == 'measurements' %}
+  <section class="card" id="measurements">
+    <h2 class="section-title">测量计划</h2>
+    <div class="actions section-title">
+      <a class="btn" href="{% url 'plan_create' elder.id %}">添加测量计划</a>
+      <a class="btn btn-light" href="{% url 'vital_charts' elder.id %}">看数据图表</a>
+      <a class="btn btn-light" href="{% url 'elder_detail' elder.id %}?section=records">录入数据</a>
+    </div>
+    <ul class="items plans-list">
+      {% for plan in plans %}
+        <li class="row split{% if plan.overview.due %} plan-due{% endif %}">
+          <div><b>{{ plan.get_type_display }} · {{ plan.time_label }}{% if plan.remind_time %} {{ plan.remind_time|time:"H:i" }}{% endif %}</b>
+            <small>{{ plan.cycle_display }} · {% if plan.overview.next_date %}下一次 {{ plan.overview.next_date|date:"Y-m-d" }}{% else %}暂无下次安排{% endif %}</small>
+            <span class="status{% if plan.overview.due %} tone-amber{% elif plan.overview.status == '今日已测' %} taken{% endif %}">{{ plan.overview.status }}</span>
+          </div>
+          <div class="actions">
+            <a class="btn btn-light btn-small" href="{% url 'record_create' elder.id %}?plan={{ plan.id }}">录入</a>
+            <form method="post" action="{% url 'plan_delete' elder.id plan.id %}">
+              {% csrf_token %}<button class="btn-danger btn-small" type="submit">删除计划</button>
+            </form>
+          </div>
+        </li>
+      {% empty %}<li class="empty">暂无测量计划。</li>{% endfor %}
+    </ul>
+  </section>
+{% elif section == 'records' %}
+  <section class="card" id="records">
+    <h2 class="section-title">录入数据</h2>
+    <div class="metric-entries">
+      {% for kind, label in measurement_types %}
+        <a class="metric-entry" href="{% url 'record_create' elder.id %}?type={{ kind }}" aria-label="添加{{ label }}记录">
+          <span class="metric-add" aria-hidden="true">＋</span><strong>{{ label }}</strong>
+        </a>
+      {% endfor %}
+    </div>
+  </section>
+{% else %}
+  {% block profile_trends %}{% endblock %}
+{% endif %}
+{% endblock %}

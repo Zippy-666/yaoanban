@@ -1,0 +1,14 @@
+{% extends "base.html" %}
+{% block title %}{{ title }} · 药安伴{% endblock %}
+{% block content %}
+<div class="card">
+  {% if elder %}
+    <a class="back-link" href="{{ back_url }}">← 返回档案</a>
+  {% else %}
+    <a class="back-link" href="{{ back_url }}">← 返回{{ back_label }}</a>
+  {% endif %}
+  <h1>{{ title }}</h1>
+  <form method="post">{% csrf_token %}{{ form.as_p }}
+    <button type="submit">保存</button></form>
+</div>
+{% endblock %}

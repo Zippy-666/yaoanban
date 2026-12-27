@@ -1,0 +1,79 @@
+{% extends "base.html" %}
+{% load medication_display %}
+{% block title %}家属总览 · 药安伴{% endblock %}
+{% block content %}
+<section class="hero dashboard-hero">
+  <div><p>{{ family.name }}</p><h1>今日总览</h1></div>
+  <svg class="hero-art" viewBox="0 0 120 85" aria-hidden="true">
+    <circle cx="77" cy="43" r="34" fill="#0B574F"/>
+    <g transform="rotate(-28 38 39)"><rect x="10" y="25" width="61" height="28" rx="14" fill="#fff"/><path d="M40 25h17a14 14 0 0 1 0 28H40Z" fill="#e8a45b"/></g>
+    <rect x="71" y="30" width="32" height="30" rx="9" fill="#338d7d"/>
+    <path d="M77 46h6l3-6 4 10 3-4h4" stroke="#e6fff8" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+  </svg>
+</section>
+{% if not cards %}
+  <section class="card"><p>还没有老人档案，先<a href="{% url 'elder_create' %}?from=dashboard">添加一位老人</a>。</p></section>
+{% endif %}
+<div class="grid dashboard-grid">
+{% for card in cards %}
+  <section class="card">
+    <div class="row split">
+      <div><h2>{{ card.elder.relation }} · {{ card.elder.name }}</h2><p class="subtle">{{ card.elder.diseases }}</p></div>
+      <a class="btn btn-light btn-small" href="{% url 'elder_detail' card.elder.id %}">查看档案</a>
+    </div>
+    {% if not card.elder.user_id %}
+      <div style="background:#fdf3e8;border:2px solid #e07b24;border-radius:12px;padding:10px 12px;margin:10px 0">
+        <b>待绑定：</b>{{ card.elder.relation }}档案还没绑定老人账号，老人登录后看不到自己的药。
+        {% if unbound_accounts %}
+        <form method="post" action="{% url 'elder_bind' card.elder.id %}" style="display:inline-flex;gap:8px;flex-wrap:wrap;margin-top:6px">
+          {% csrf_token %}
+          <select name="user_id" aria-label="选择待绑定老人账号">
+            {% for account in unbound_accounts %}<option value="{{ account.id }}">{{ account.username }}</option>{% endfor %}
+          </select>
+          <button class="btn btn-small" type="submit">一键绑定</button>
+        </form>
+        {% else %}<span>请先让老人用邀请码注册，再回来绑定。</span>{% endif %}
+      </div>
+    {% endif %}
+    <div class="metrics">
+      <div class="metric"><span>今日应服</span><strong>{{ card.doses|length }}</strong></div>
+      <div class="metric"><span>已服</span><strong>{{ card.taken }}</strong></div>
+      <div class="metric{% if card.overdue %} metric-overdue{% endif %}"><span>未服提醒</span><strong>{{ card.overdue|length }}</strong></div>
+      <div class="metric metric-stock"><span>药品预警</span><strong>{{ card.warnings|length }}</strong></div>
+      <div class="metric"><span>临近复诊</span><strong>{{ card.appointments|length }}</strong></div>
+    </div>
+    <p class="subtle section-title">依从率 · 近 7 天 {% if card.rate7 is not None %}{{ card.rate7 }}%{% else %}暂无数据{% endif %} · 近 30 天 {% if card.rate30 is not None %}{{ card.rate30 }}%{% else %}暂无数据{% endif %}</p>
+    {% if card.overdue or card.due_measurements or card.warnings or card.appointments %}
+      <ul class="alerts" aria-label="待关注提醒">
+        {% for dose in card.overdue %}
+          <li class="tone-red"><svg class="alert-icon" viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="7"/><path d="M10 6.5v4M10 13.5h.01"/></svg><span>{% if dose.medication.flexible_time %}今日服用{% else %}{{ dose.scheduled_at|date:"H:i" }}{% endif %} · {{ dose.medication.name }}尚未确认</span></li>
+        {% endfor %}
+        {% for plan in card.due_measurements %}
+          <li class="tone-blue"><svg class="alert-icon" viewBox="0 0 20 20" aria-hidden="true"><path d="M2 10h4l2-4 3 8 2-4h5"/></svg><span>{{ plan.get_type_display }} · {{ plan.time_label }} <a href="{% url 'record_create' card.elder.id %}?plan={{ plan.id }}&amp;from=dashboard">录入数据</a></span></li>
+        {% endfor %}
+        {% for med in card.warnings %}
+          <li class="tone-amber"><svg class="alert-icon" viewBox="0 0 20 20" aria-hidden="true"><path d="M10 3 18 17H2L10 3Z"/><path d="M10 8v4M10 14.5h.01"/></svg><span>{{ med.name }} · 还剩 {{ med.stock|trim_decimal }} 片
+            {% if med.is_low_stock %}<span class="stock-mark" aria-hidden="true">!</span> 低库存{% endif %}
+            {% if med.expiry_warning %} · 有效期 {{ med.expiry_date }}{% endif %}</span>
+          </li>
+        {% endfor %}
+        {% for appt in card.appointments %}
+          <li class="tone-purple"><svg class="alert-icon" viewBox="0 0 20 20" aria-hidden="true"><rect x="3" y="5" width="14" height="12" rx="2"/><path d="M3 9h14M7 3v4m6-4v4"/></svg><span>{{ appt.date }} · {{ appt.hospital }} {{ appt.department }} · 还有 {{ appt.days_left }} 天</span></li>
+        {% endfor %}
+      </ul>
+    {% endif %}
+    <h3 class="section-title">今日用药</h3>
+    <ul class="timeline">
+      {% for dose in card.doses %}
+        <li><time>{% if dose.medication.flexible_time %}当日{% else %}{{ dose.scheduled_at|date:"H:i" }}{% endif %}</time>
+          <div><b>{{ dose.medication.name }}</b><small>{{ dose.medication.dose_quantity|trim_decimal }} 片</small></div>
+          <span class="status {{ dose.code }}">{{ dose.label }}</span>
+        </li>
+      {% empty %}
+        <li class="empty">今天没有应服药物。</li>
+      {% endfor %}
+    </ul>
+  </section>
+{% endfor %}
+</div>
+{% endblock %}

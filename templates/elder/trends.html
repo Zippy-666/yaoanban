@@ -1,0 +1,144 @@
+{% extends "base.html" %}
+{% load medication_display %}
+{% block title %}我的变化 · 药安伴{% endblock %}
+{% block content %}
+<nav class="elder-tabs" aria-label="老人端">
+  <a href="{% url 'elder_today' %}">今日用药</a>
+  <a href="{% url 'elder_trends' %}" aria-current="page">我的变化</a>
+</nav>
+<a class="back-link" href="{% url 'elder_today' %}">← 返回今日用药</a>
+<section class="hero">
+  <div><h1>我的变化</h1>{% if elder %}<p>{{ elder.name }}的测量与用药记录</p>{% endif %}</div>
+</section>
+{% if not elder %}
+  <p class="card">你已加入家庭，还差家属把你的账号绑定到档案上，请让家属在档案页点绑定。绑定后就能看到你的药和测量记录。</p>
+{% else %}
+<nav class="range-switch" aria-label="时间范围">
+  {% for key, label in range_options %}<a href="?range={{ key }}"{% if key == range_key %} aria-current="page"{% endif %}>{{ label }}</a>{% endfor %}
+</nav>
+<div class="stack">
+  <section class="card">
+    <h2>血压</h2>
+    {% if recent_bp %}
+      {% with latest=recent_bp.0 %}
+        <p class="vital-number">{{ latest.systolic }}/{{ latest.diastolic }} <small>mmHg</small></p>
+        <p class="subtle">最近一次 · {{ latest.measured_at|date:"Y-m-d H:i" }}</p>
+      {% endwith %}
+      {% if bp_plot %}
+        <p class="row legend"><span class="bp-high">收缩压</span><span class="bp-low">舒张压</span></p>
+        <div class="echart" id="elder-chart-bp" role="img" aria-label="所选范围血压趋势"></div>
+        {{ bp_plot.data|json_script:"elder-chart-bp-data" }}
+        <p class="subtle">{{ chart_start|date:"m月d日" }} 至 {{ today|date:"m月d日" }}</p>
+        <p style="font-size:1.1em">{{ bp_plot.note }}</p>
+      {% else %}<p class="empty">这个时间范围暂无血压测量。</p>{% endif %}
+      <h3 class="section-title">最近记录</h3>
+      <ul class="items">
+        {% for record in recent_bp %}
+          <li class="row split"><time>{{ record.measured_at|date:"m月d日 H:i" }}</time><span>{{ record.systolic }}/{{ record.diastolic }} · 脉搏 {{ record.pulse|default_if_none:"未记录" }}</span></li>
+        {% endfor %}
+      </ul>
+    {% else %}<p class="empty">还没有血压记录。家属录入后，你就能在这里查看。</p>{% endif %}
+  </section>
+
+  <section class="card">
+    <h2>血糖</h2>
+    {% if recent_glucose %}
+      {% with latest=recent_glucose.0 %}
+        <p class="vital-number">{{ latest.glucose_value|trim_decimal }} <small>mmol/L</small></p>
+        <p class="subtle">最近一次 · {{ latest.get_context_display }} · {{ latest.measured_at|date:"Y-m-d H:i" }}</p>
+      {% endwith %}
+      {% if glucose_plot %}
+        <div class="row legend">
+          {% for series in glucose_plot.legend %}<span class="{{ series.color }}">{{ series.label }}</span>{% endfor %}
+        </div>
+        <div class="echart" id="elder-chart-glucose" role="img" aria-label="所选范围血糖趋势"></div>
+        {{ glucose_plot.data|json_script:"elder-chart-glucose-data" }}
+        <p class="subtle">{{ chart_start|date:"m月d日" }} 至 {{ today|date:"m月d日" }}</p>
+        <p style="font-size:1.1em">{{ glucose_plot.note }}</p>
+      {% else %}<p class="empty">这个时间范围暂无血糖测量。</p>{% endif %}
+      <h3 class="section-title">最近记录</h3>
+      <ul class="items">
+        {% for record in recent_glucose %}
+          <li class="row split"><time>{{ record.measured_at|date:"m月d日 H:i" }}</time><span>{{ record.get_context_display }} · {{ record.glucose_value|trim_decimal }} mmol/L</span></li>
+        {% endfor %}
+      </ul>
+    {% else %}<p class="empty">还没有血糖记录。家属录入后，你就能在这里查看。</p>{% endif %}
+  </section>
+
+
+  {% for card in vital_cards %}
+  <section class="card">
+    <h2>{{ card.title }}</h2>
+    {% if card.recent %}
+      {% with latest=card.recent.0 %}
+        <p class="vital-number">{{ latest.value|trim_decimal }} <small>{{ card.unit }}</small></p>
+        <p class="subtle">最近一次 · {{ latest.measured_at|date:"Y-m-d H:i" }}</p>
+      {% endwith %}
+      {% if card.plot %}
+        <div class="echart" id="elder-chart-{{ card.type }}" role="img" aria-label="所选范围{{ card.title }}趋势"></div>
+        {% with data_id="elder-chart-"|add:card.type|add:"-data" %}{{ card.plot.data|json_script:data_id }}{% endwith %}
+        <p class="subtle">{{ chart_start|date:"m月d日" }} 至 {{ today|date:"m月d日" }}</p>
+      {% else %}<p class="empty">这个时间范围暂无{{ card.title }}测量。</p>{% endif %}
+      <p style="font-size:1.1em">{{ card.note }}</p>
+      {% if card.delta7 is not None %}<p style="font-size:1.1em">与 7 天前相比：{% if card.delta7 > 0 %}涨了 {{ card.delta7|floatformat:1 }} 公斤{% elif card.delta7 < 0 %}降了 {{ card.delta7|floatformat:1|cut:"-" }} 公斤{% else %}没有变化{% endif %}。</p>{% endif %}
+      <h3 class="section-title">最近记录</h3>
+      <ul class="items">
+        {% for record in card.recent %}
+          <li class="row split"><time>{{ record.measured_at|date:"m月d日 H:i" }}</time><span>{{ record.value|trim_decimal }} {{ card.unit }}</span></li>
+        {% endfor %}
+      </ul>
+    {% else %}<p class="empty">还没有{{ card.title }}记录。家属录入后，你就能在这里查看。</p>{% endif %}
+  </section>
+  {% endfor %}
+
+  <section class="card">
+    <h2>本周服药</h2>
+    <ul class="week" aria-label="从周一到周日的服药情况">
+      {% for day in week %}
+        <li class="{{ day.state }}" title="周{{ day.label }} · {{ day.status }}">
+          <span aria-hidden="true">{{ day.label }}</span>
+          <svg viewBox="0 0 24 24" role="img" aria-label="周{{ day.label }}{{ day.status }}">
+            {% if day.state == 'done' %}<path d="m5 12 4 4 9-9"/>
+            {% elif day.state == 'missed' %}<path d="m6 6 12 12m0-12L6 18"/>
+            {% elif day.state == 'late' %}<circle cx="12" cy="12" r="8"/><path d="M12 8v4l3 2"/>
+            {% else %}<path d="M7 12h10"/>{% endif %}
+          </svg>
+        </li>
+      {% endfor %}
+    </ul>
+    {% if has_week_records %}<p>这周按时吃了 {{ on_time_count }} 次，迟服 {{ late_count }} 次，漏了 {{ missed_count }} 次，另有 {{ pending_count }} 次待确认。</p>
+    {% else %}<p class="empty">本周暂无到期服药记录。</p>{% endif %}
+    <p class="subtle">近 7 天已服比例 {% if rate7 is not None %}{{ rate7 }}%{% else %}暂无数据{% endif %}</p>
+  </section>
+
+  <section class="card">
+    <h2>药品剩余</h2>
+    <ul class="items">
+      {% for med in medications %}
+        <li class="{% if med.is_low_stock %}stock-low{% endif %}">
+          <div class="row split">
+            <b>{{ med.name }}</b>
+            <span class="status{% if med.is_low_stock %} tone-amber{% endif %}">
+              {% if med.is_low_stock %}<span class="stock-mark" aria-hidden="true">!</span>低库存 · {% endif %}还剩 {{ med.stock|trim_decimal }} 片
+            </span>
+          </div>
+          {% if med.low_stock_threshold %}
+            <div class="stock-bar" aria-hidden="true"><span style="width:{% widthratio med.stock med.low_stock_threshold 50 %}%"></span></div>
+            <p class="subtle">预警线 {{ med.low_stock_threshold|trim_decimal }} 片{% if med.is_low_stock %} · 请告诉家人{% endif %}</p>
+          {% elif med.is_low_stock %}<p class="subtle">请告诉家人</p>{% endif %}
+        </li>
+      {% empty %}<li class="empty">还没有正在使用的药物。</li>{% endfor %}
+    </ul>
+  </section>
+</div>
+{% endif %}
+{% if elder %}
+{% include "_echarts.html" %}
+<script>
+  // 老人端字号大一点（15），五张图逐个初始化，无数据自动跳过
+  ['bp', 'glucose', 'spo2', 'heart_rate', 'weight'].forEach(function (name) {
+    renderYaoChart('elder-chart-' + name, 'elder-chart-' + name + '-data', 15);
+  });
+</script>
+{% endif %}
+{% endblock %}

@@ -1,0 +1,10 @@
+{% extends "base.html" %}
+{% block title %}{{ title }} · 药安伴{% endblock %}
+{% block content %}
+<div class="card">
+  <a class="back-link" href="{% url 'elder_detail' elder.id %}?section=appointments">← 返回复诊安排</a>
+  <h1>{{ elder.relation }} · {{ title }}</h1>
+  <form method="post">{% csrf_token %}{{ form.as_p }}
+    <button type="submit">保存</button></form>
+</div>
+{% endblock %}

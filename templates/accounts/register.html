@@ -1,0 +1,42 @@
+{% extends "base.html" %}
+{% block title %}注册 · 药安伴{% endblock %}
+{% block content %}
+<div class="card" style="max-width:560px;margin:24px auto">
+  <h1>注册药安伴</h1>
+  <form method="post">
+    {% csrf_token %}
+    <p><b>我是：</b></p>
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-bottom:16px">
+      <label style="text-align:center;padding:20px 8px;border:2px solid #0f766e;border-radius:16px;cursor:pointer;background:#eef7f4">
+        <input type="radio" name="role" value="family" {% if form.role.value != 'elder' %}checked{% endif %}>
+        <span style="display:block;font-size:1.4em;font-weight:800;color:#0c5e56">我是家属</span>
+        <span>新建家庭，或用邀请码加入</span>
+      </label>
+      <label style="text-align:center;padding:20px 8px;border:2px solid #e07b24;border-radius:16px;cursor:pointer;background:#fdf3e8">
+        <input type="radio" name="role" value="elder" {% if form.role.value == 'elder' %}checked{% endif %}>
+        <span style="display:block;font-size:1.4em;font-weight:800;color:#9a4d12">我是老人</span>
+        <span>填家人给的邀请码加入</span>
+      </label>
+    </div>
+    {{ form.role.errors }}
+    <p>{{ form.username.label_tag }} {{ form.username }} {{ form.username.errors }}</p>
+    <p>{{ form.password1.label_tag }} {{ form.password1 }} <small>至少 4 位，演示可用简单密码，如 1234。</small> {{ form.password1.errors }}</p>
+    <p>{{ form.password2.label_tag }} {{ form.password2 }} {{ form.password2.errors }}</p>
+    <p id="family-name-row">{{ form.family_name.label_tag }} {{ form.family_name }} {{ form.family_name.errors }}</p>
+    <p>{{ form.invite_code.label_tag }} {{ form.invite_code }} {{ form.invite_code.errors }}</p>
+    <button type="submit" style="width:100%;min-height:52px;font-size:1.1em">注册并登录</button>
+  </form>
+  <p>已有账号？<a href="{% url 'login' %}">登录</a></p>
+</div>
+<script>
+// 选了“我是老人”就隐藏建家庭那一行，只留邀请码，免得老人看不懂。
+function syncRole() {
+  var elder = document.querySelector('input[name="role"][value="elder"]').checked;
+  document.getElementById('family-name-row').style.display = elder ? 'none' : '';
+}
+document.querySelectorAll('input[name="role"]').forEach(function (r) {
+  r.addEventListener('change', syncRole);
+});
+syncRole();
+</script>
+{% endblock %}

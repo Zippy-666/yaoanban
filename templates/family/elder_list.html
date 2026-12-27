@@ -1,0 +1,16 @@
+{% extends "base.html" %}
+{% block title %}老人档案 · 药安伴{% endblock %}
+{% block content %}
+<a class="back-link" href="{% url 'family_dashboard' %}">← 返回今日总览</a>
+<h1>老人档案</h1>
+<p><a class="btn" href="{% url 'elder_create' %}">添加老人</a></p>
+{% for elder in elders %}
+<div class="card">
+  <h2><a href="{% url 'elder_detail' elder.id %}">{{ elder.relation }}</a></h2>
+  <p>{{ elder.name }} · {{ elder.diseases }} {{ elder.note }}</p>
+  <p>绑定账号：{{ elder.user.username|default:"未绑定" }}</p>
+</div>
+{% empty %}
+<div class="card"><p>还没有老人档案。</p></div>
+{% endfor %}
+{% endblock %}
