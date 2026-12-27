@@ -122,3 +122,83 @@ class GlucoseChartAxisTests(TestCase):
         self.assertGreater(post_ts, series["空腹"][0][0])
         self.assertIn("空腹血糖", chart["note"])
         self.assertNotIn("血压", chart["note"])
+
+
+class RecordImportTests(TestCase):
+    """文件导入：CSV/xlsx、重复跳过、坏行不中断、权限隔离。"""
+
+    def setUp(self):
+        from django.core.files.uploadedfile import SimpleUploadedFile  # noqa
+        family = Family.objects.create(name="我家", invite_code="EEEEEE")
+        self.family_user = User.objects.create_user(username="jin", password="x")
+        Profile.objects.create(user=self.family_user, family=family, role="family")
+        self.elder = ElderProfile.objects.create(
+            family=family, relation="妈妈", name="王秀兰")
+        from django.urls import reverse
+        self.url = reverse("record_import", args=[self.elder.id])
+        self.client.force_login(self.family_user)
+
+    def _upload(self, name, content, content_type="text/csv"):
+        from django.core.files.uploadedfile import SimpleUploadedFile
+        return self.client.post(self.url, {
+            "action": "file",
+            "data_file": SimpleUploadedFile(name, content, content_type=content_type)})
+
+    def test_csv_import_and_duplicate_skip(self):
+        csv_text = ("日期时间,类型,收缩压,舒张压,心率,血糖,血氧,体重\n"
+                    "2026-12-20 08:00,血压,132,84,72,,,\n"
+                    "2026/12/21,空腹血糖,,,,6.6,,\n"
+                    "12-22 07:30,体重,,,,,,58.6\n")
+        resp = self._upload("data.csv", csv_text.encode("utf-8-sig"))
+        self.assertContains(resp, "成功 3 条")
+        self.assertEqual(MeasurementRecord.objects.filter(elder=self.elder).count(), 3)
+        resp = self._upload("data.csv", csv_text.encode("gbk"))  # gbk 也能读
+        self.assertContains(resp, "重复跳过 3 条")
+        self.assertEqual(MeasurementRecord.objects.filter(elder=self.elder).count(), 3)
+
+    def test_xlsx_import(self):
+        import io
+        from openpyxl import Workbook
+        wb = Workbook(); ws = wb.active
+        ws.append(["日期时间", "类型", "收缩压", "舒张压", "心率", "血糖", "血氧", "体重"])
+        ws.append([datetime(2026, 12, 20, 8, 0), "血压", 130, 82, 70, None, None, None])
+        ws.append(["2026-12-20 08:05", "血氧", None, None, None, None, 97, None])
+        buf = io.BytesIO(); wb.save(buf)
+        resp = self._upload("data.xlsx", buf.getvalue(),
+                            "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
+        self.assertContains(resp, "成功 2 条")
+        self.assertEqual(MeasurementRecord.objects.filter(elder=self.elder).count(), 2)
+
+    def test_bad_rows_reported_not_fatal(self):
+        csv_text = ("日期时间,类型,收缩压,舒张压,心率,血糖,血氧,体重\n"
+                    "2026-12-20 08:00,血压,132,84,72,,,\n"
+                    "不是日期,血压,132,84,72,,,\n"
+                    "2026-12-20 09:00,血氧,,,,,120,\n"
+                    "2026-12-20 10:00,未知类型,,,,,,\n"
+                    "\n"
+                    "2026-12-21 08:00,心率,,,75,,,\n")
+        resp = self._upload("data.csv", csv_text.encode())
+        self.assertContains(resp, "成功 2 条")
+        self.assertContains(resp, "失败 3 条")
+        self.assertContains(resp, "第 3 行")
+        self.assertEqual(MeasurementRecord.objects.filter(elder=self.elder).count(), 2)
+
+    def test_import_permission_isolation(self):
+        other_family = Family.objects.create(name="别家", invite_code="FFFFFF")
+        other_elder = ElderProfile.objects.create(
+            family=other_family, relation="爸爸", name="李建国")
+        from django.urls import reverse
+        resp = self.client.get(reverse("record_import", args=[other_elder.id]))
+        self.assertEqual(resp.status_code, 404)
+        elder_user = User.objects.create_user(username="mom3", password="x")
+        Profile.objects.create(user=elder_user, family=self.elder.family, role="elder")
+        self.client.force_login(elder_user)
+        self.assertEqual(self.client.get(self.url).status_code, 403)
+
+    def test_template_and_sample_download(self):
+        resp = self.client.get(self.url + "template/")
+        self.assertEqual(resp.status_code, 200)
+        self.assertIn("日期时间,类型".encode("utf-8-sig"), resp.content)
+        resp = self.client.get(self.url + "sample/")
+        self.assertEqual(resp.status_code, 200)
+        self.assertGreater(resp.content.decode("utf-8-sig").count("\n"), 80)

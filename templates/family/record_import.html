@@ -1,0 +1,76 @@
+{% extends "base.html" %}
+{% block title %}导入测量数据 · 药安伴{% endblock %}
+{% block content %}
+<div class="card">
+  <a class="back-link" href="{{ back_url }}">← 返回测量计划</a>
+  <h1>{{ elder.relation }} · 导入测量数据</h1>
+  <p>以前测过的数据不用一条条手填：整理成表格文件，一次导入。重复的数据（同类型、同时间）会自动跳过。</p>
+
+  <h2>一、文件导入（CSV / Excel）</h2>
+  <p>列格式：日期时间,类型,收缩压,舒张压,心率,血糖,血氧,体重。
+     类型填 血压 / 空腹血糖 / 餐后血糖 / 血氧 / 心率 / 体重，无关的列留空。
+     日期可写 2026-12-27 08:00、2026/12/27、12-27。</p>
+  <div class="actions">
+    <a class="btn btn-light" href="{% url 'import_template' elder.id %}">下载导入模板（CSV）</a>
+    <a class="btn btn-light" href="{% url 'import_sample' elder.id %}">下载示例数据（近14天）</a>
+  </div>
+  <form method="post" enctype="multipart/form-data">
+    {% csrf_token %}
+    <input type="hidden" name="action" value="file">
+    <p><label>选择文件（.csv 或 .xlsx）
+      <input type="file" name="data_file" accept=".csv,.xlsx" required></label></p>
+    <button type="submit">开始导入</button>
+  </form>
+
+  {% if result %}
+  <div class="import-result">
+    <p><strong>导入完成：成功 {{ result.success }} 条，
+      重复跳过 {{ result.skipped }} 条，失败 {{ result.errors|length }} 条。</strong></p>
+    {% if result.errors %}
+    <ul>
+      {% for line_no, reason in result.errors %}
+      <li>第 {{ line_no }} 行：{{ reason }}</li>
+      {% endfor %}
+    </ul>
+    <p>改好失败的行后重新导入即可，已成功的不会重复导入。</p>
+    {% endif %}
+    <p><a href="{% url 'vital_charts' elder.id %}">去看数据图表 →</a></p>
+  </div>
+  {% endif %}
+</div>
+
+<div class="card">
+  <h2>二、拍照 / 上传测量照片</h2>
+  <p>拍下血压计、血糖仪的屏幕上传，对照照片填数值保存。
+     照片自动识别数字的功能规划中，现在先对照填写，照片只预览、不保存。</p>
+  <form method="post" enctype="multipart/form-data">
+    {% csrf_token %}
+    <input type="hidden" name="action" value="photo">
+    <p><label>测量照片
+      <input type="file" name="photo" accept="image/*" capture="environment" required></label></p>
+    <button type="submit">上传并预览</button>
+  </form>
+
+  {% if photo_preview %}
+  <p><img src="{{ photo_preview }}" alt="测量照片预览" style="max-width:100%;border-radius:12px"></p>
+  <form method="post">
+    {% csrf_token %}
+    <input type="hidden" name="action" value="photo_save">
+    <p><label>类型
+      <select name="type_label">
+        {% for label in type_labels %}<option value="{{ label }}">{{ label }}</option>{% endfor %}
+      </select></label></p>
+    <p><label>收缩压 <input type="number" name="收缩压" min="0"></label>
+       <label>舒张压 <input type="number" name="舒张压" min="0"></label>
+       <label>心率 <input type="number" name="心率" min="0"></label></p>
+    <p><label>血糖（mmol/L） <input type="number" step="0.1" name="血糖" min="0"></label>
+       <label>血氧（%） <input type="number" step="0.1" name="血氧" min="0"></label>
+       <label>体重（kg） <input type="number" step="0.1" name="体重" min="0"></label></p>
+    <p><label>测量时间
+      <input type="datetime-local" name="measured_at" value="{{ now_value }}"></label></p>
+    <p>只填照片上对应的数值，其他留空。</p>
+    <button type="submit">保存这条记录</button>
+  </form>
+  {% endif %}
+</div>
+{% endblock %}

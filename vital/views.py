@@ -99,3 +99,90 @@ def charts(request, elder_id):
              "chart": weight_chart(elder, since=since), "empty": "这个时间范围暂无体重记录，换个范围看看或点＋录入。"},
         ],
     })
+
+
+@family_required
+def record_import(request, elder_id):
+    """导入测量数据：CSV/Excel 文件批量导入，或对照照片快速填写。
+
+    照片只预览不落库、不做 OCR 识别（页面写明规划中），数值由家人
+    对照照片填，校验与文件导入、手填同一套。
+    """
+    import base64
+
+    from .importing import (TYPE_MAP, import_rows, parse_datetime,
+                            read_csv_rows, read_xlsx_rows, save_record)
+
+    elder = get_family_elder_or_404(request, elder_id)
+    context = {"elder": elder, "type_labels": list(TYPE_MAP),
+               "back_url": elder_section_url(elder, "measurements"),
+               "result": None, "photo_preview": None,
+               "now_value": timezone.localtime().strftime("%Y-%m-%dT%H:%M")}
+    if request.method == "POST":
+        action = request.POST.get("action")
+        if action == "file":
+            upload = request.FILES.get("data_file")
+            if not upload:
+                messages.error(request, "请先选择要导入的 CSV 或 Excel 文件。")
+            else:
+                try:
+                    if upload.name.lower().endswith(".xlsx"):
+                        rows = read_xlsx_rows(upload)
+                    elif upload.name.lower().endswith(".csv"):
+                        rows = read_csv_rows(upload)
+                    else:
+                        raise ValueError("只支持 .csv 和 .xlsx 文件。")
+                except ValueError as exc:
+                    messages.error(request, str(exc))
+                else:
+                    context["result"] = import_rows(elder, rows)
+        elif action == "photo":
+            photo = request.FILES.get("photo")
+            if not photo or not photo.content_type.startswith("image/"):
+                messages.error(request, "请上传一张测量照片（图片文件）。")
+            elif photo.size > 8 * 1024 * 1024:
+                messages.error(request, "照片太大了，请压缩到 8MB 以内再传。")
+            else:
+                encoded = base64.b64encode(photo.read()).decode()
+                context["photo_preview"] = f"data:{photo.content_type};base64,{encoded}"
+        elif action == "photo_save":
+            measured_at = parse_datetime(request.POST.get("measured_at"))
+            values = {col: request.POST.get(col, "").strip()
+                      for col in ("收缩压", "舒张压", "心率", "血糖", "血氧", "体重")}
+            if measured_at is None:
+                messages.error(request, "测量时间没填对，请检查。")
+            else:
+                _, error = save_record(
+                    elder, request.POST.get("type_label", ""), measured_at, values)
+                if error:
+                    messages.error(request, error)
+                else:
+                    messages.success(request, "已按照片数值保存一条测量记录。")
+                    return redirect("record_import", elder_id=elder.id)
+    return render(request, "family/record_import.html", context)
+
+
+@family_required
+def import_template_download(request, elder_id):
+    from django.http import HttpResponse
+
+    from .importing import template_csv
+
+    get_family_elder_or_404(request, elder_id)
+    response = HttpResponse(template_csv().encode("utf-8-sig"),
+                            content_type="text/csv; charset=utf-8")
+    response["Content-Disposition"] = 'attachment; filename="yaoanban-import-template.csv"'
+    return response
+
+
+@family_required
+def import_sample_download(request, elder_id):
+    from django.http import HttpResponse
+
+    from .importing import sample_csv
+
+    get_family_elder_or_404(request, elder_id)
+    response = HttpResponse(sample_csv().encode("utf-8-sig"),
+                            content_type="text/csv; charset=utf-8")
+    response["Content-Disposition"] = 'attachment; filename="yaoanban-sample-14days.csv"'
+    return response
