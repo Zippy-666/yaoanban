@@ -1,4 +1,4 @@
-"""注册与家属档案表单。"""
+"""注册与老人档案表单。"""
 from django import forms
 from django.contrib.auth.forms import UserCreationForm
 from django.contrib.auth.models import User
@@ -7,7 +7,7 @@ from .models import ElderProfile, Family
 
 
 class RegisterForm(UserCreationForm):
-    """注册选身份：家属可创建家庭或凭邀请码加入；家属必须凭邀请码加入。"""
+    """注册选身份：家属可创建家庭或凭邀请码加入；老人必须凭邀请码加入。"""
 
     role = forms.ChoiceField(
         label="你来做什么", choices=[("family", "我是管理者"), ("elder", "我自己吃药")]
@@ -49,7 +49,7 @@ class ElderProfileForm(forms.ModelForm):
 
     def __init__(self, *args, family=None, **kwargs):
         super().__init__(*args, **kwargs)
-        # 只能绑定本家庭、角色为家属、且未被其他档案绑定的账号。
+        # 只能绑定本家庭、角色为老人、且未被其他档案绑定的账号。
         qs = User.objects.filter(profile__family=family, profile__role="elder")
         qs = qs.filter(elder_profile__isnull=True)
         if self.instance.pk and self.instance.user_id:

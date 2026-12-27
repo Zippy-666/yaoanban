@@ -127,15 +127,15 @@ def record_import(request, elder_id):
             else:
                 try:
                     if upload.name.lower().endswith(".xlsx"):
-                        rows = read_xlsx_rows(upload)
+                        rows, recognized = read_xlsx_rows(upload)
                     elif upload.name.lower().endswith(".csv"):
-                        rows = read_csv_rows(upload)
+                        rows, recognized = read_csv_rows(upload)
                     else:
                         raise ValueError("只支持 .csv 和 .xlsx 文件。")
                 except ValueError as exc:
                     messages.error(request, str(exc))
                 else:
-                    context["result"] = import_rows(elder, rows)
+                    context["result"] = import_rows(elder, rows, recognized)
         elif action == "photo":
             photo = request.FILES.get("photo")
             if not photo or not photo.content_type.startswith("image/"):

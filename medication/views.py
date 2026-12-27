@@ -1,4 +1,4 @@
-"""家属端与家属端视图。所有查询都按当前用户家庭过滤（隔离）。"""
+"""家属端与老人端视图。所有查询都按当前用户家庭过滤（隔离）。"""
 from datetime import timedelta
 from decimal import Decimal, InvalidOperation
 
@@ -41,7 +41,7 @@ def elder_section_url(elder, section="medications"):
 # ---------- 家属端 ----------
 @family_required
 def dashboard(request):
-    """家属总览：每位家属今日应服/已服/未服药提醒 + 预警 + 测量提醒。"""
+    """家属总览：每位老人今日应服/已服/未服药提醒 + 预警 + 测量提醒。"""
     family = request.user.profile.family
     elders = list(family.elders.all())
     today = timezone.localdate()
@@ -90,9 +90,9 @@ def elder_create(request):
         return redirect("elder_detail", elder_id=elder.id)
     from_dashboard = request.GET.get("from") == "dashboard"
     return render(request, "family/elder_form.html", {
-        "form": form, "title": "添加家属",
+        "form": form, "title": "添加老人",
         "back_url": reverse("family_dashboard" if from_dashboard else "elder_list"),
-        "back_label": "今日总览" if from_dashboard else "家属档案列表",
+        "back_label": "今日总览" if from_dashboard else "老人档案列表",
     })
 
 
@@ -147,7 +147,7 @@ def elder_detail(request, elder_id):
 
 
 def _unbound_elder_accounts(family):
-    """本家庭已用邀请码加入、但还没绑定到家属档案的家属账号。"""
+    """本家庭已用邀请码加入、但还没绑定到老人档案的老人账号。"""
     return list(User.objects.filter(
         profile__family=family, profile__role="elder",
         elder_profile__isnull=True).order_by("username"))
@@ -156,7 +156,7 @@ def _unbound_elder_accounts(family):
 @family_required
 @require_POST
 def elder_bind(request, elder_id):
-    """一键把待绑定的家属账号绑到这份档案（只限本家庭未绑定账号）。"""
+    """一键把待绑定的老人账号绑到这份档案（只限本家庭未绑定账号）。"""
     elder = get_family_elder_or_404(request, elder_id)
     user = User.objects.filter(
         id=request.POST.get("user_id"), profile__family=elder.family,
@@ -164,7 +164,7 @@ def elder_bind(request, elder_id):
     if elder.user_id:
         messages.error(request, "这份档案已经绑定账号了。")
     elif user is None:
-        messages.error(request, "请选择本家庭待绑定的家属账号。")
+        messages.error(request, "请选择本家庭待绑定的老人账号。")
     else:
         elder.user = user
         elder.save(update_fields=["user"])
@@ -277,10 +277,10 @@ def appointment_delete(request, elder_id, appt_id):
     return redirect(elder_section_url(elder, "appointments"))
 
 
-# ---------- 家属端 ----------
+# ---------- 老人端 ----------
 @elder_required
 def elder_today(request):
-    """家属端今日用药：大字大按钮，页面每 60 秒自动刷新提醒。"""
+    """老人端今日用药：大字大按钮，页面每 60 秒自动刷新提醒。"""
     elder = getattr(request.user, "elder_profile", None)
     doses = []
     if elder is not None:

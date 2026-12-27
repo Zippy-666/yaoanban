@@ -2,7 +2,7 @@
 {% load medication_display %}
 {% block title %}{{ elder.relation }} · 药安伴{% endblock %}
 {% block content %}
-<a class="back-link" href="{% url 'elder_list' %}">← 返回家属档案列表</a>
+<a class="back-link" href="{% url 'elder_list' %}">← 返回老人档案列表</a>
 <section class="hero">
   <div><h1>{{ elder.relation }} · {{ elder.name }}</h1>
     <p>{{ elder.diseases }} {{ elder.note }} · 账号 {% if elder.user %}{{ elder.user.username }}{% else %}<b>待绑定</b>{% endif %}</p>
@@ -11,12 +11,12 @@
       <form method="post" action="{% url 'elder_bind' elder.id %}" style="display:inline-flex;gap:8px;flex-wrap:wrap">
         {% csrf_token %}<input type="hidden" name="next" value="elder_detail">
         <input type="hidden" name="section" value="{{ section }}">
-        <select name="user_id" aria-label="选择待绑定家属账号">
+        <select name="user_id" aria-label="选择待绑定老人账号">
           {% for account in unbound_accounts %}<option value="{{ account.id }}">{{ account.username }}</option>{% endfor %}
         </select>
         <button class="btn btn-small" type="submit">绑定账号</button>
       </form>
-      {% else %}<p>请先让家属用邀请码注册，再回来绑定账号。</p>{% endif %}
+      {% else %}<p>请先让老人用邀请码注册，再回来绑定账号。</p>{% endif %}
     {% endif %}
     <p>依从率 · 近 7 天 {% if rate7 is not None %}{{ rate7 }}%{% else %}暂无数据{% endif %} · 近 30 天 {% if rate30 is not None %}{{ rate30 }}%{% else %}暂无数据{% endif %}</p>
   </div>

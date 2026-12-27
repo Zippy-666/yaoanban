@@ -195,6 +195,71 @@ class RecordImportTests(TestCase):
         self.client.force_login(elder_user)
         self.assertEqual(self.client.get(self.url).status_code, 403)
 
+    def test_alias_headers_and_title_row(self):
+        # 标题行 + 别名表头（高压/低压/脉搏），无类型列按列推断
+        csv_text = ("妈妈测量记录表,,,,\n"
+                    "日期,高压,低压,脉搏,备注\n"
+                    "2026年12月20日,132,84,72,晨起\n"
+                    "2026-12-21,130,82,70,\n")
+        resp = self._upload("alias.csv", csv_text.encode())
+        self.assertContains(resp, "高压→收缩压")
+        self.assertContains(resp, "脉搏→心率")
+        # 每行拆血压+心率两条
+        self.assertContains(resp, "成功 4 条")
+        self.assertEqual(
+            MeasurementRecord.objects.filter(elder=self.elder, type="bp").count(), 2)
+        self.assertEqual(
+            MeasurementRecord.objects.filter(
+                elder=self.elder, type="heart_rate").count(), 2)
+
+    def test_combined_bp_column_and_units(self):
+        csv_text = ("时间,血压,血糖,血氧,体重\n"
+                    "2026-12-20 08:00,132/84,6.6mmol/L,97%,58.6kg\n"
+                    "2026-12-20 10:00,,8.9mmol/L,,\n")
+        resp = self._upload("units.csv", csv_text.encode())
+        self.assertContains(resp, "成功 5 条")  # 血压+空腹血糖+血氧+体重，+空腹血糖
+        bp = MeasurementRecord.objects.get(elder=self.elder, type="bp")
+        self.assertEqual((bp.systolic, bp.diastolic), (132, 84))
+        self.assertEqual(
+            MeasurementRecord.objects.filter(
+                elder=self.elder, type="glucose", context="fasting").count(), 2)
+
+    def test_one_row_many_metrics_split(self):
+        csv_text = ("测量时间,收缩压（mmHg）,舒张压（mmHg）,心率（次/分）,体重（kg）\n"
+                    "2026-12-20 08:00,135,85,75,59.0\n")
+        resp = self._upload("many.csv", csv_text.encode())
+        self.assertContains(resp, "成功 3 条")
+        types = set(MeasurementRecord.objects.filter(elder=self.elder)
+                    .values_list("type", flat=True))
+        self.assertEqual(types, {"bp", "heart_rate", "weight"})
+
+    def test_no_type_column_glucose_context(self):
+        # 餐后血糖列名推断餐后；备注含餐后也推断餐后
+        csv_text = ("日期,餐后血糖,备注\n"
+                    "2026-12-20 10:00,9.1,\n"
+                    "2026-12-21 10:00,,餐后两小时\n")
+        resp = self._upload("post.csv", csv_text.encode())
+        self.assertContains(resp, "成功 1 条")
+        record = MeasurementRecord.objects.get(elder=self.elder, type="glucose")
+        self.assertEqual(record.context, "postprandial")
+        csv_text2 = ("日期,血糖,备注\n"
+                     "2026-12-22 10:00,9.3,餐后\n"
+                     "2026-12-23 07:00,6.5,空腹\n")
+        resp = self._upload("post2.csv", csv_text2.encode())
+        self.assertContains(resp, "成功 2 条")
+        contexts = set(MeasurementRecord.objects.filter(
+            elder=self.elder, type="glucose").values_list("context", flat=True))
+        self.assertEqual(contexts, {"postprandial", "fasting"})
+
+    def test_excel_serial_date_and_english_headers(self):
+        csv_text = ("date,sys,dia,hr,spo2,weight\n"
+                    "46000,128,80,68,98,58.2\n")
+        resp = self._upload("en.csv", csv_text.encode())
+        self.assertContains(resp, "sys→收缩压")
+        self.assertContains(resp, "成功 4 条")  # 血压+心率+血氧+体重
+        bp = MeasurementRecord.objects.get(elder=self.elder, type="bp")
+        self.assertEqual(bp.systolic, 128)
+
     def test_template_and_sample_download(self):
         resp = self.client.get(self.url + "template/")
         self.assertEqual(resp.status_code, 200)

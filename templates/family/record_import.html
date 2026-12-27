@@ -4,12 +4,14 @@
 <div class="card">
   <a class="back-link" href="{{ back_url }}">← 返回测量计划</a>
   <h1>{{ elder.relation }} · 导入测量数据</h1>
-  <p>以前测过的数据不用一条条手填：整理成表格文件，一次导入。重复的数据（同类型、同时间）会自动跳过。</p>
+  <p>以前测过的数据不用一条条手填：表格文件一次导入，重复的数据（同类型、同时间）会自动跳过。</p>
 
   <h2>一、文件导入（CSV / Excel）</h2>
-  <p>列格式：日期时间,类型,收缩压,舒张压,心率,血糖,血氧,体重。
-     类型填 血压 / 空腹血糖 / 餐后血糖 / 血氧 / 心率 / 体重，无关的列留空。
-     日期可写 2026-12-27 08:00、2026/12/27、12-27。</p>
+  <p><strong>自己的表格可直接传，不用按模板改。</strong>系统会自动识别列名：
+     高压/上压算收缩压、低压/下压算舒张压、脉搏算心率、氧饱和度算血氧；
+     血压写成 132/84 一列、数值带单位（mmHg、mmol/L、%、kg）都能认；
+     没有「类型」列时按有值的列推断，一行多个指标会拆成多条。
+     不确定格式可下载模板参考。</p>
   <div class="actions">
     <a class="btn btn-light" href="{% url 'import_template' elder.id %}">下载导入模板（CSV）</a>
     <a class="btn btn-light" href="{% url 'import_sample' elder.id %}">下载示例数据（近14天）</a>
@@ -26,6 +28,9 @@
   <div class="import-result">
     <p><strong>导入完成：成功 {{ result.success }} 条，
       重复跳过 {{ result.skipped }} 条，失败 {{ result.errors|length }} 条。</strong></p>
+    {% if result.recognized %}
+    <p>系统识别到的列：{{ result.recognized|join:"、" }}。核对一下认得对不对。</p>
+    {% endif %}
     {% if result.errors %}
     <ul>
       {% for line_no, reason in result.errors %}
