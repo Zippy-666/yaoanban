@@ -2,6 +2,7 @@
 from datetime import timedelta
 from decimal import Decimal, InvalidOperation
 
+from django import forms
 from django.contrib import messages
 from django.contrib.auth.models import User
 from django.db.models import Prefetch
@@ -20,6 +21,7 @@ from vital.services import (
     due_measurements, make_chart_data, parse_range, plan_overview,
 )
 
+from vital.forms import MeasurementRecordForm
 from vital.models import MeasurementPlan
 
 from .forms import AppointmentForm, MedicationForm
@@ -191,7 +193,7 @@ def medication_create(request, elder_id):
     form = MedicationForm(request.POST or None)
     if request.method == "POST" and form.is_valid():
         _save_medication(form, elder)
-        messages.success(request, "药物已录入，老人端今日用药会按周期出现。")
+        messages.success(request, "药物已录入，长辈的今日用药里会按周期出现。")
         return redirect("elder_detail", elder_id=elder.id)
     return render(request, "family/medication_form.html",
                   {"form": form, "elder": elder, "title": "录入药物"})
@@ -447,4 +449,49 @@ def elder_trends(request):
         "has_week_records": bool(week_codes),
         "rate7": adherence_rate(elder, 7),
         "medications": elder.medications.filter(is_active=True).order_by("name"),
+    })
+
+
+# 长辈自己记测量：类型选项把血糖拆成空腹/餐后，选哪个就只填哪个数值。
+ELDER_RECORD_TYPES = [
+    ("bp", "血压"), ("glucose_fasting", "血糖 · 空腹"),
+    ("glucose_postprandial", "血糖 · 餐后"), ("spo2", "血氧"),
+    ("heart_rate", "心率"), ("weight", "体重"),
+]
+
+
+@elder_required
+def elder_record_create(request):
+    """长辈自己记一次测量，存进本人档案，家人那边立刻能看到。
+
+    档案只取登录账号绑定的那一份，不接受任何传入的档案 id，
+    所以记不到别人头上；校验复用家属端同一个表单（范围一致）。
+    """
+    elder = getattr(request.user, "elder_profile", None)
+    if elder is None:
+        return render(request, "elder/record_form.html", {"elder": None})
+    choice = request.POST.get("choice") or request.GET.get("type") or "bp"
+    if choice not in dict(ELDER_RECORD_TYPES):
+        choice = "bp"
+    record_type = "glucose" if choice.startswith("glucose") else choice
+    initial = {"measured_at": timezone.localtime().strftime("%Y-%m-%dT%H:%M")}
+    if record_type == "glucose":
+        initial["context"] = choice.removeprefix("glucose_")
+    form = MeasurementRecordForm(request.POST or None, initial=initial,
+                                 record_type=record_type)
+    if record_type == "glucose":
+        # 空腹/餐后已由上面的类型选择决定，不再让长辈填第二遍。
+        form.fields["context"].widget = forms.HiddenInput()
+        form.fields["context"].disabled = True
+    if request.method == "POST" and form.is_valid():
+        record = form.save(commit=False)
+        record.elder = elder
+        record.plan = None
+        record.save()
+        messages.success(request, "记好了，家人那边也能看到。")
+        return redirect("elder_trends")
+    return render(request, "elder/record_form.html", {
+        "elder": elder, "form": form, "choice": choice,
+        "type_options": ELDER_RECORD_TYPES,
+        "type_label": dict(ELDER_RECORD_TYPES)[choice],
     })

@@ -146,11 +146,12 @@ class CourseWorkflowTests(TestCase):
         plan.is_active = False
         self.assertIsNone(plan_overview(plan, day)["next_date"])
 
-    def test_elder_trends_read_only_and_family_routes_forbidden(self):
+    def test_elder_trends_self_record_entry_and_family_routes_forbidden(self):
         self.client.force_login(self.elder.user)
         response = self.client.get(reverse("elder_trends"))
         self.assertContains(response, "← 返回今日用药")
-        self.assertNotContains(response, "添加血压记录")
+        # 长辈可以自己记测量（大按钮入口），但家属编辑页仍进不去。
+        self.assertContains(response, "记一次测量")
         for url in (self.charts, self.record, reverse("plan_create", args=[self.elder.id]),
                     reverse("appointment_create", args=[self.elder.id])):
             self.assertEqual(self.client.get(url).status_code, 403)
@@ -212,3 +213,76 @@ class RangeSwitchAndRenameTests(TestCase):
         self.assertContains(default, '?range=week" aria-current="page">周</a>')
         month = self.client.get(trends + "?range=month")
         self.assertContains(month, '?range=month" aria-current="page">月</a>')
+
+
+class ElderSelfRecordTests(TestCase):
+    """长辈自己记测量：存本人档案，家属端立刻可见；记不到别人头上。"""
+
+    @classmethod
+    def setUpTestData(cls):
+        family = Family.objects.create(name="自记家庭", invite_code="SELF01")
+        cls.caregiver = User.objects.create_user(username="self_caregiver")
+        cls.mom_user = User.objects.create_user(username="self_mom")
+        cls.dad_user = User.objects.create_user(username="self_dad")
+        cls.unbound_user = User.objects.create_user(username="self_unbound")
+        Profile.objects.create(user=cls.caregiver, family=family, role="family")
+        for user in (cls.mom_user, cls.dad_user, cls.unbound_user):
+            Profile.objects.create(user=user, family=family, role="elder")
+        cls.mom = ElderProfile.objects.create(
+            family=family, user=cls.mom_user, relation="妈妈", name="自记妈妈")
+        cls.dad = ElderProfile.objects.create(
+            family=family, user=cls.dad_user, relation="爸爸", name="自记爸爸")
+
+    def test_elder_record_visible_on_family_charts(self):
+        self.client.force_login(self.mom_user)
+        url = reverse("elder_record_create")
+        page = self.client.get(url + "?type=glucose_fasting")
+        self.assertEqual(page.status_code, 200)
+        self.assertContains(page, "← 返回我的变化")
+        self.assertContains(page, "血糖 · 空腹")
+        now = timezone.localtime().strftime("%Y-%m-%dT%H:%M")
+        response = self.client.post(url, {
+            "choice": "glucose_fasting", "glucose_value": "7.35",
+            "measured_at": now})
+        self.assertRedirects(response, reverse("elder_trends"))
+        record = MeasurementRecord.objects.get(elder=self.mom, type="glucose")
+        self.assertEqual(record.context, "fasting")
+        self.assertEqual(str(record.glucose_value), "7.35")
+        # 家属端数据图表立刻能看到同一条（同一数据库，天然同步）。
+        self.client.force_login(self.caregiver)
+        charts = self.client.get(reverse("vital_charts", args=[self.mom.id]))
+        self.assertContains(charts, "7.35")
+
+    def test_elder_cannot_record_for_someone_else(self):
+        self.client.force_login(self.mom_user)
+        now = timezone.localtime().strftime("%Y-%m-%dT%H:%M")
+        # 就算伪造传入爸爸的档案 id，也只会记到自己（妈妈）档案上。
+        self.client.post(reverse("elder_record_create"), {
+            "choice": "bp", "systolic": 128, "diastolic": 79,
+            "measured_at": now, "elder": self.dad.id,
+            "elder_id": self.dad.id})
+        self.assertEqual(
+            MeasurementRecord.objects.filter(elder=self.dad).count(), 0)
+        self.assertEqual(
+            MeasurementRecord.objects.filter(elder=self.mom, type="bp").count(), 1)
+
+    def test_unbound_elder_gets_friendly_prompt(self):
+        self.client.force_login(self.unbound_user)
+        page = self.client.get(reverse("elder_record_create"))
+        self.assertEqual(page.status_code, 200)
+        self.assertContains(page, "还差家人把你的账号绑定到档案上")
+        now = timezone.localtime().strftime("%Y-%m-%dT%H:%M")
+        self.client.post(reverse("elder_record_create"), {
+            "choice": "weight", "value": "60.5", "measured_at": now})
+        self.assertEqual(MeasurementRecord.objects.count(), 0)
+
+    def test_entry_copy_does_not_make_user_call_self_elder(self):
+        login = self.client.get(reverse("login"))
+        self.assertContains(login, "我来管爸妈的药")
+        self.assertContains(login, "我自己吃药")
+        self.assertContains(login, "看提醒、打卡、记测量")
+        self.assertNotContains(login, "我是老人")
+        register = self.client.get(reverse("register"))
+        self.assertContains(register, "我来管爸妈的药")
+        self.assertContains(register, "我自己吃药")
+        self.assertNotContains(register, "我是老人")

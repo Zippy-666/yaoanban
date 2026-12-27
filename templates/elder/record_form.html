@@ -1,0 +1,40 @@
+{% extends "base.html" %}
+{% block title %}记一次测量 · 药安伴{% endblock %}
+{% block content %}
+<nav class="elder-tabs" aria-label="我的用药">
+  <a href="{% url 'elder_today' %}">今日用药</a>
+  <a href="{% url 'elder_trends' %}" aria-current="page">我的变化</a>
+</nav>
+<a class="back-link" href="{% url 'elder_trends' %}">← 返回我的变化</a>
+<section class="hero">
+  <div><h1>记一次测量</h1>{% if elder %}<p>记完家人那边也能看到</p>{% endif %}</div>
+</section>
+{% if not elder %}
+  <p class="card">你已加入家庭，还差家人把你的账号绑定到档案上，请让家人在档案页点绑定。绑定后就能自己记测量了。</p>
+{% else %}
+<div class="card">
+  <p style="font-size:1.2em;font-weight:800">这次测的是什么？</p>
+  <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;margin:14px 0 20px">
+    {% for value, label in type_options %}
+      <a href="?type={{ value }}"{% if value == choice %} aria-current="page"{% endif %}
+         style="display:grid;place-items:center;min-height:64px;padding:10px;border-radius:16px;text-decoration:none;font-size:1.2em;font-weight:800;
+                {% if value == choice %}background:#0f766e;color:#fff;border:2px solid #0f766e{% else %}background:#fff;color:#1c5958;border:2px solid #b8d8dc{% endif %}">{{ label }}</a>
+    {% endfor %}
+  </div>
+  <form method="post" class="elder-record-form">
+    {% csrf_token %}
+    <input type="hidden" name="choice" value="{{ choice }}">
+    {{ form.as_p }}
+    <button type="submit" style="width:100%;min-height:64px;font-size:1.3em;font-weight:800;border-radius:16px">记好了，保存</button>
+  </form>
+</div>
+<style>
+  .elder-record-form p { font-size: 1.25em; margin: 16px 0; }
+  .elder-record-form label { display: block; font-weight: 800; margin-bottom: 8px; }
+  .elder-record-form input, .elder-record-form select {
+    width: 100%; min-height: 60px; font-size: 1.2em; padding: 10px 14px;
+    border: 2px solid #b8d8dc; border-radius: 14px; box-sizing: border-box; }
+  .elder-record-form .errorlist { color: #912c34; font-size: 1.1em; }
+</style>
+{% endif %}
+{% endblock %}

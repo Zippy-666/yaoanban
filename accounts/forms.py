@@ -10,10 +10,10 @@ class RegisterForm(UserCreationForm):
     """注册选身份：家属可创建家庭或凭邀请码加入；老人必须凭邀请码加入。"""
 
     role = forms.ChoiceField(
-        label="我是", choices=[("family", "家属"), ("elder", "老人")]
+        label="你来做什么", choices=[("family", "我来管爸妈的药"), ("elder", "我自己吃药")]
     )
     family_name = forms.CharField(
-        label="创建家庭名称（家属新建家庭时填）", max_length=50, required=False
+        label="创建家庭名称（新建家庭时填）", max_length=50, required=False
     )
     invite_code = forms.CharField(
         label="家庭邀请码（加入已有家庭时填）", max_length=12, required=False
@@ -32,10 +32,10 @@ class RegisterForm(UserCreationForm):
         if invite:
             family = Family.objects.filter(invite_code=invite).first()
             if family is None:
-                self.add_error("invite_code", "邀请码不存在，请向家属确认后再填。")
+                self.add_error("invite_code", "邀请码不存在，请向家人确认后再填。")
             cleaned["family"] = family
         elif role == "elder":
-            self.add_error("invite_code", "老人注册需要填写家属给的家庭邀请码。")
+            self.add_error("invite_code", "自己吃药的话，需要填写家人给的家庭邀请码。")
         elif not family_name:
             self.add_error("family_name", "请填写家庭名称，或填写邀请码加入已有家庭。")
         return cleaned
@@ -45,7 +45,7 @@ class ElderProfileForm(forms.ModelForm):
     class Meta:
         model = ElderProfile
         fields = ["relation", "name", "diseases", "note", "user"]
-        labels = {"user": "绑定的老人账号（可不绑）"}
+        labels = {"user": "绑定的长辈账号（可不绑）"}
 
     def __init__(self, *args, family=None, **kwargs):
         super().__init__(*args, **kwargs)

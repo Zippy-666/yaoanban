@@ -24,7 +24,7 @@ def plan_create(request, elder_id):
         plan.elder = elder
         plan.weekdays = ",".join(form.cleaned_data["weekday_choices"])
         plan.save()
-        messages.success(request, "测量计划已添加，到期会在家属端提醒。")
+        messages.success(request, "测量计划已添加，到期会提醒家人。")
         return redirect(elder_section_url(elder, "measurements"))
     return render(request, "family/plan_form.html",
                   {"form": form, "elder": elder, "title": "添加测量计划"})

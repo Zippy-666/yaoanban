@@ -5,16 +5,16 @@
   <h1>注册药安伴</h1>
   <form method="post">
     {% csrf_token %}
-    <p><b>我是：</b></p>
+    <p><b>你是来做什么的？</b></p>
     <div style="display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-bottom:16px">
       <label style="text-align:center;padding:20px 8px;border:2px solid #0f766e;border-radius:16px;cursor:pointer;background:#eef7f4">
         <input type="radio" name="role" value="family" {% if form.role.value != 'elder' %}checked{% endif %}>
-        <span style="display:block;font-size:1.4em;font-weight:800;color:#0c5e56">我是家属</span>
+        <span style="display:block;font-size:1.4em;font-weight:800;color:#0c5e56">我来管爸妈的药</span>
         <span>新建家庭，或用邀请码加入</span>
       </label>
       <label style="text-align:center;padding:20px 8px;border:2px solid #e07b24;border-radius:16px;cursor:pointer;background:#fdf3e8">
         <input type="radio" name="role" value="elder" {% if form.role.value == 'elder' %}checked{% endif %}>
-        <span style="display:block;font-size:1.4em;font-weight:800;color:#9a4d12">我是老人</span>
+        <span style="display:block;font-size:1.4em;font-weight:800;color:#9a4d12">我自己吃药</span>
         <span>填家人给的邀请码加入</span>
       </label>
     </div>
@@ -29,7 +29,7 @@
   <p>已有账号？<a href="{% url 'login' %}">登录</a></p>
 </div>
 <script>
-// 选了“我是老人”就隐藏建家庭那一行，只留邀请码，免得老人看不懂。
+// 选了“我自己吃药”就隐藏建家庭那一行，只留邀请码，免得长辈看不懂。
 function syncRole() {
   var elder = document.querySelector('input[name="role"][value="elder"]').checked;
   document.getElementById('family-name-row').style.display = elder ? 'none' : '';
