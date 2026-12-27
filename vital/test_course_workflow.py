@@ -278,11 +278,11 @@ class ElderSelfRecordTests(TestCase):
 
     def test_entry_copy_does_not_make_user_call_self_elder(self):
         login = self.client.get(reverse("login"))
-        self.assertContains(login, "我是管理者")
+        self.assertContains(login, "我来管爸妈的药")
         self.assertContains(login, "我自己吃药")
         self.assertContains(login, "看提醒、打卡、记测量")
         self.assertNotContains(login, "我是老人")
         register = self.client.get(reverse("register"))
-        self.assertContains(register, "我是管理者")
+        self.assertContains(register, "我来管爸妈的药")
         self.assertContains(register, "我自己吃药")
         self.assertNotContains(register, "我是老人")
