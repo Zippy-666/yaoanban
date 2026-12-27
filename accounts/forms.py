@@ -10,7 +10,7 @@ class RegisterForm(UserCreationForm):
     """注册选身份：家属可创建家庭或凭邀请码加入；老人必须凭邀请码加入。"""
 
     role = forms.ChoiceField(
-        label="你来做什么", choices=[("family", "我来管爸妈的药"), ("elder", "我自己吃药")]
+        label="你来做什么", choices=[("family", "我是管理者"), ("elder", "我自己吃药")]
     )
     family_name = forms.CharField(
         label="创建家庭名称（新建家庭时填）", max_length=50, required=False
