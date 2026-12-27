@@ -12,7 +12,7 @@
   </svg>
 </section>
 {% if not cards %}
-  <section class="card"><p>还没有老人档案，先<a href="{% url 'elder_create' %}?from=dashboard">添加一位老人</a>。</p></section>
+  <section class="card"><p>还没有家属档案，先<a href="{% url 'elder_create' %}?from=dashboard">添加一位家属</a>。</p></section>
 {% endif %}
 <div class="grid dashboard-grid">
 {% for card in cards %}
@@ -23,16 +23,16 @@
     </div>
     {% if not card.elder.user_id %}
       <div style="background:#fdf3e8;border:2px solid #e07b24;border-radius:12px;padding:10px 12px;margin:10px 0">
-        <b>待绑定：</b>{{ card.elder.relation }}档案还没绑定老人账号，老人登录后看不到自己的药。
+        <b>待绑定：</b>{{ card.elder.relation }}档案还没绑定家属账号，家属登录后看不到自己的药。
         {% if unbound_accounts %}
         <form method="post" action="{% url 'elder_bind' card.elder.id %}" style="display:inline-flex;gap:8px;flex-wrap:wrap;margin-top:6px">
           {% csrf_token %}
-          <select name="user_id" aria-label="选择待绑定老人账号">
+          <select name="user_id" aria-label="选择待绑定家属账号">
             {% for account in unbound_accounts %}<option value="{{ account.id }}">{{ account.username }}</option>{% endfor %}
           </select>
           <button class="btn btn-small" type="submit">一键绑定</button>
         </form>
-        {% else %}<span>请先让老人用邀请码注册，再回来绑定。</span>{% endif %}
+        {% else %}<span>请先让家属用邀请码注册，再回来绑定。</span>{% endif %}
       </div>
     {% endif %}
     <div class="metrics">

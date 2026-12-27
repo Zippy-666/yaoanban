@@ -4,7 +4,7 @@
   // 统一画图函数：数据是后端用 json_script 注入的 JSON，
   // 结构为 {unit, y_min, y_max, bands:[{label,lo,hi}],
   //         series:[{name,color,label_position,points:[[时间戳,数值],...]}]}
-  // fontSize 家属端传 13、老人端传 15（老人看大字）。
+  // fontSize 家属端传 13、家属端传 15（家属看大字）。
   window.renderYaoChart = function (elId, dataId, fontSize) {
     var el = document.getElementById(elId);
     var dataEl = document.getElementById(dataId);
