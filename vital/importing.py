@@ -364,11 +364,11 @@ def _match_header(value):
 def _rows_from_grid(grid):
     """二维表 -> ([(行号, {内部列名: 值})], 列映射说明)。
 
-    前 5 行内找表头行（标题行跳过）：认出的列最多、且含日期列
-    和至少一个指标/类型列的那行。
+    前 10 行内找表头行（空行/标题/说明行跳过，首列可为空）：
+    认出的列最多、且含日期列和至少一个指标/类型列的那行。
     """
     best = None  # (得分, 行下标, [(列下标, 原表头, 内部列名)])
-    for idx, row in enumerate(grid[:5]):
+    for idx, row in enumerate(grid[:10]):
         mapping = []
         for col_idx, cell in enumerate(row):
             field = _match_header(cell)
@@ -419,7 +419,7 @@ def read_csv_rows(upload):
             continue
     else:
         raise ValueError("文件编码读不了，请另存为 UTF-8 的 CSV 或 .xlsx 再试")
-    lines = [ln for ln in text.splitlines() if ln.strip()][:5]
+    lines = [ln for ln in text.splitlines() if ln.strip()][:10]
     delimiter = max([",", "\t", ";"],
                     key=lambda d: sum(ln.count(d) for ln in lines))
     grid = list(csv.reader(io.StringIO(text), delimiter=delimiter))

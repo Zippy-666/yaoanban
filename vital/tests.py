@@ -212,6 +212,34 @@ class RecordImportTests(TestCase):
             MeasurementRecord.objects.filter(
                 elder=self.elder, type="heart_rate").count(), 2)
 
+    def test_xlsx_header_on_sixth_row_empty_first_column(self):
+        # GPT 模拟表：前 5 行空行/标题/说明，表头在第 6 行且首列为空
+        import io
+        from openpyxl import Workbook
+        wb = Workbook(); ws = wb.active
+        ws.append([])
+        ws.append([None, "个人血压记录（模拟）"])
+        ws.append([None, "血压记录"])
+        ws.append([])
+        ws.append([None, "2026-11-01 至 2026-12-27，虚构示例数据，非真实测量"])
+        ws.append([None, "测量日期与时间", "收缩压（mmHg）", "舒张压（mmHg）",
+                   "脉搏（次/分）", "备注"])
+        ws.append([None, datetime(2026, 11, 1, 7, 52), 129, 79, 70, None])
+        ws.append([None, datetime(2026, 11, 2, 7, 18), 131, 74, 69, None])
+        buf = io.BytesIO(); wb.save(buf)
+        resp = self._upload(
+            "2026_11-12.xlsx", buf.getvalue(),
+            "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
+        self.assertContains(resp, "测量日期与时间→日期时间")
+        self.assertContains(resp, "脉搏（次/分）→心率")
+        # 每行拆血压+心率两条
+        self.assertContains(resp, "成功 4 条")
+        self.assertEqual(
+            MeasurementRecord.objects.filter(elder=self.elder, type="bp").count(), 2)
+        self.assertEqual(
+            MeasurementRecord.objects.filter(
+                elder=self.elder, type="heart_rate").count(), 2)
+
     def test_combined_bp_column_and_units(self):
         csv_text = ("时间,血压,血糖,血氧,体重\n"
                     "2026-12-20 08:00,132/84,6.6mmol/L,97%,58.6kg\n"
